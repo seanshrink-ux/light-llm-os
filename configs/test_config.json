@@ -1,0 +1,11 @@
+{
+    "engine": "llama-cli",
+    "model_path": "../models/stories15M-q4_0.gguf",
+    "params": {
+        "ctx_size": 256,
+        "threads": 2,
+        "n_predict": 50,
+        "prompt": "Once upon a time",
+        "mlock": true
+    }
+}

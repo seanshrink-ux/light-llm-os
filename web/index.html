@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>LLM Controller Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/uplot/dist/uPlot.min.css">
+    <style>
+        :root {
+            --bg-base: #0f172a; 
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.4);
+            --danger: #f43f5e;
+            --success: #10b981;
+            --warning: #fbbf24;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex; flex-direction: column;
+            align-items: center; padding: 2rem;
+            box-sizing: border-box;
+        }
+
+        .container {
+            width: 100%; max-width: 1280px;
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: 2rem;
+        }
+
+        .panel {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column;
+        }
+
+        h1 { margin-top: 0; font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; justify-content: space-between;}
+        h2 { font-size: 1.0rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem; margin-top: 0; color: #cbd5e1; }
+        
+        .api-indicator {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 0.85rem; color: var(--text-muted);
+            background: rgba(0,0,0,0.3); padding: 4px 12px; border-radius: 20px;
+        }
+        .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); transition: all 0.3s ease; }
+        .dot.active { background: var(--success); box-shadow: 0 0 10px var(--success); }
+        .dot.building { background: var(--warning); box-shadow: 0 0 10px var(--warning); }
+
+        .tabs { display: flex; gap: 10px; margin-bottom: 1.5rem; border-bottom: 1px solid var(--glass-border); padding-bottom: 10px; justify-content: space-between;}
+        .tab-group { display: flex; gap: 10px; }
+        .tab {
+            padding: 0.5rem 1rem; cursor: pointer; border-radius: 6px; font-weight: 600; font-size: 0.9rem;
+            background: transparent; color: var(--text-muted); transition: all 0.2s; border: 1px solid transparent;
+        }
+        .tab.active { background: rgba(255,255,255,0.1); color: var(--text-main); border: 1px solid var(--glass-border); }
+        .tab.lang-btn { padding: 0.3rem 0.6rem; font-size: 0.8rem; border: 1px solid var(--glass-border); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+        .form-group { margin-bottom: 1.2rem; }
+        label { display: block; margin-bottom: 0.4rem; font-size: 0.85rem; color: #94a3b8; font-weight: 600; font-family: 'Menlo', monospace;}
+        select, input[type="text"], input[type="number"] {
+            width: 100%; padding: 0.65rem;
+            background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border);
+            color: white; border-radius: 6px; font-family: 'Menlo', monospace; font-size: 0.9rem;
+            box-sizing: border-box; transition: all 0.2s ease;
+        }
+        select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+        
+        .checkbox-group { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; margin-bottom: 1.2rem;}
+        input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer;}
+        
+        .btn {
+            width: 100%; padding: 0.85rem; border: none; border-radius: 6px;
+            font-weight: 600; font-size: 0.95rem; cursor: pointer; transition: all 0.2s ease;
+        }
+        .btn-start { background: var(--success); color: white; margin-top: 1rem;}
+        .btn-start:hover { filter: brightness(1.2); }
+        .btn-stop { background: var(--warning); color: #1e293b; display: none; margin-top: 1rem;}
+        .btn-stop:hover { filter: brightness(1.2); }
+        .btn-build { background: var(--accent); color: white; margin-top: 1rem; }
+        .btn-kill { background: var(--danger); color: white; margin-top: 1rem; border: 1px solid #7f1d1d;}
+        .btn-kill:hover { background: #991b1b; }
+        
+        .layout-right { display: flex; flex-direction: column; gap: 1.5rem; }
+        
+        .log-box {
+            background: #000; color: #a3e635; font-family: 'Menlo', 'Courier New', monospace;
+            padding: 1rem; border-radius: 6px; font-size: 0.8rem; line-height: 1.4;
+            height: 250px; overflow-y: auto; white-space: pre-wrap; border: 1px solid #333;
+        }
+        .log-box.warning { color: #fbbf24; }
+
+        .probe-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1rem;}
+        .metric-card {
+            background: rgba(0,0,0,0.4); padding: 1rem; border-radius: 6px; text-align: center;
+            border: 1px solid #333; transition: all 0.3s ease;
+        }
+        .metric-card.alert { background: rgba(244, 63, 94, 0.15); border-color: var(--danger); animation: pulse 1s infinite; }
+        @keyframes pulse { 50% { box-shadow: 0 0 10px rgba(244, 63, 94, 0.4); } }
+        
+        .metric-card .value { font-size: 1.4rem; font-weight: 800; color: var(--accent); margin-top: 5px; font-family: 'Menlo', monospace;}
+        .metric-card .label { font-size: 0.7rem; color: var(--text-muted); font-weight: 600;}
+
+        .chart-container { background: #000; padding: 10px; border-radius: 6px; border: 1px solid #333; width: 100%; box-sizing: border-box;}
+        
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+        .flex-row { display: flex; gap: 1rem; }
+        .w-half { width: 50%; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- Control Panel -->
+        <div class="panel">
+            <h1><span data-i18n="app_title">LLM Controller Dashboard</span>
+                <div class="api-indicator">
+                    <div class="dot" id="api-dot"></div> 
+                    <span id="api-text" data-i18n="status_offline">OFFLINE</span>
+                </div>
+            </h1>
+
+            <div class="tabs">
+                <div class="tab-group">
+                    <div class="tab active" onclick="switchTab('inference')" data-i18n="tab_inference">Inference</div>
+                    <div class="tab" onclick="switchTab('maintenance')" data-i18n="tab_maintenance">Maintenance</div>
+                </div>
+                <div class="tab lang-btn" onclick="toggleLang()">EN / CN</div>
+            </div>
+
+            <!-- TAB 1: INFERENCE -->
+            <div id="tab-inference" class="tab-content active">
+                <div class="form-group">
+                    <label>Local NVMe Cache Root (Hot Deploy)</label>
+                    <input type="text" id="cache-root-input" value="/Users/ai_lab/AI/AI_SANDBOX" style="color:var(--accent);">
+                </div>
+                <div class="form-group flex-row">
+                    <div class="w-half">
+                        <label data-i18n="label_model">Target Model (.gguf)</label>
+                        <select id="model-select"><option value="">...</option></select>
+                    </div>
+                    <div class="w-half" style="display:flex; align-items:flex-end;">
+                        <button class="btn" style="background:#334155; color:white; margin:0;" onclick="fetchModels()" data-i18n="btn_refresh">🔄 Refresh</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Context Window (n_ctx)</label>
+                    <select id="ctx-size">
+                        <option value="2048">2048</option>
+                        <option value="4096" selected>4096</option>
+                        <option value="8192">8192</option>
+                        <option value="16384">16384</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>CPU Threads (n_threads)</label>
+                    <select id="threads">
+                        <option value="4" selected>4</option>
+                        <option value="8">8</option>
+                        <option value="2">2</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label data-i18n="label_eviction">Eviction Policy</label>
+                    <select id="eviction-policy" onchange="toggleKeepN()">
+                        <option value="fifo" data-i18n="opt_fifo">Ring Buffer (FIFO)</option>
+                        <option value="anchor" data-i18n="opt_anchor">Keep N Tokens</option>
+                        <option value="strict" data-i18n="opt_strict">Strict Truncation</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="keep-n-group" style="display:none;">
+                    <label>Keep N Tokens (n_keep)</label>
+                    <input type="number" id="keep-n" value="400">
+                </div>
+
+                <div class="flex-row">
+                    <div class="form-group w-half">
+                        <label>KV Cache (K)</label>
+                        <select id="cache-k">
+                            <option value="f16">fp16</option>
+                            <option value="q8_0" selected>q8_0</option>
+                            <option value="q4_0">q4_0</option>
+                        </select>
+                    </div>
+                    <div class="form-group w-half">
+                        <label>KV Cache (V)</label>
+                        <select id="cache-v">
+                            <option value="f16">fp16</option>
+                            <option value="q8_0" selected>q8_0</option>
+                            <option value="q4_0">q4_0</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="checkbox-group mt-2">
+                    <input type="checkbox" id="flash-attn" checked>
+                    <label for="flash-attn">Flash Attention</label>
+                </div>
+                <div class="checkbox-group">
+                    <input type="checkbox" id="enable-probe" checked>
+                    <label for="enable-probe" data-i18n="label_probe">Enable Hardware Telemetry Probe</label>
+                </div>
+
+                <button class="btn btn-start" id="btn-start" onclick="startEngine()" data-i18n="btn_start">START INFERENCE ENGINE</button>
+                <button class="btn btn-stop" id="btn-stop" onclick="stopEngine()" data-i18n="btn_stop">STOP ENGINE</button>
+            </div>
+
+            <!-- TAB 2: MAINTENANCE -->
+            <div id="tab-maintenance" class="tab-content">
+                <p style="font-size:0.8rem; color:#94a3b8; line-height:1.4;" data-i18n="msg_auth">
+                    Inference capabilities are explicitly blocked via Mutex lock during isolated compilation to prevent Memory Overrun.
+                </p>
+                <div class="form-group">
+                    <label>Repository URL</label>
+                    <input type="text" id="repo-url" value="https://github.com/ggerganov/llama.cpp.git">
+                </div>
+                <div class="form-group">
+                    <label>Git Branch</label>
+                    <input type="text" id="branch" value="master">
+                </div>
+                <div class="form-group">
+                    <label>CMake Flags</label>
+                    <input type="text" id="cmake-flags" value="-DGGML_METAL=ON,-DBUILD_SHARED_LIBS=OFF">
+                </div>
+                <button class="btn btn-build" id="btn-build" onclick="buildEngine()" data-i18n="btn_build">COMPILE ENGINE</button>
+                
+                <h2 style="margin-top:2rem;" data-i18n="hdr_builder_out">Compiler Output (stdout)</h2>
+                <div class="log-box warning" id="builder-logs" style="height:150px;">...</div>
+            </div>
+
+            <button class="btn btn-kill" onclick="shutdownAll()" data-i18n="btn_shutdown">SHUT DOWN DASHBOARD & PROCESSES</button>
+        </div>
+
+        <!-- Right Layout -->
+        <div class="layout-right">
+            <!-- Telemetry Dash -->
+            <div class="panel">
+                <h2 data-i18n="hdr_telemetry">Hardware Telemetry</h2>
+                <div class="probe-grid">
+                    <div class="metric-card"><div class="label">CPU P-Core</div><div class="value" id="val-cpu">0.0%</div></div>
+                    <div class="metric-card"><div class="label">RSS (MB)</div><div class="value" id="val-rss">0</div></div>
+                    <div class="metric-card"><div class="label">VMS (GB)</div><div class="value" id="val-vms">-</div></div>
+                    <div class="metric-card" id="card-swap"><div class="label">Major Page Faults</div><div class="value" id="val-swap" style="color:var(--danger)">0</div></div>
+                </div>
+                
+                <!-- Chart Area -->
+                <div class="chart-container" id="chart-area" style="height:250px;"></div>
+            </div>
+
+            <!-- Engine Logs -->
+            <div class="panel">
+                <h2 data-i18n="hdr_engine_out">Engine Output (stdout)</h2>
+                <div class="log-box" id="engine-logs">...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- uPlot Library -->
+    <script src="https://unpkg.com/uplot/dist/uPlot.iife.min.js"></script>
+    <script>
+        const API_BASE = "http://127.0.0.1:8000/api";
+        let pollTimer;
+        
+        // I18N Logic
+        const i18n = {
+            en: {
+                app_title: "LLM Controller Dashboard",
+                status_offline: "OFFLINE",
+                tab_inference: "Inference",
+                tab_maintenance: "Maintenance",
+                label_model: "Target Model (.gguf)",
+                btn_refresh: "🔄 Refresh",
+                label_eviction: "Eviction Policy",
+                opt_fifo: "Ring Buffer (FIFO)",
+                opt_anchor: "Keep N Tokens",
+                opt_strict: "Strict Truncation",
+                label_probe: "Enable Telemetry Probe",
+                btn_start: "START INFERENCE ENGINE",
+                btn_stop: "STOP ENGINE",
+                msg_auth: "Inference explicitly blocked via Mutex lock during isolated compilation to prevent Memory Overrun.",
+                btn_build: "COMPILE ENGINE",
+                hdr_builder_out: "Compiler Output (stdout)",
+                btn_shutdown: "SHUT DOWN DASHBOARD & PROCESSES",
+                hdr_telemetry: "Hardware Telemetry",
+                hdr_engine_out: "Engine Output (stdout)"
+            },
+            cn: {
+                app_title: "大语言模型控制台",
+                status_offline: "离线脱机",
+                tab_inference: "推理控制区",
+                tab_maintenance: "维持编译引擎",
+                label_model: "载入模型文件 (.gguf)",
+                btn_refresh: "🔄 刷新目录",
+                label_eviction: "上下文遗忘策略",
+                opt_fifo: "环形丢弃 (FIFO)",
+                opt_anchor: "锁存头部 System Token",
+                opt_strict: "触达严格容断",
+                label_probe: "激活内存探针阵列 (Probe)",
+                btn_start: "启动底层推理引擎",
+                btn_stop: "紧急制动引擎",
+                msg_auth: "在引擎编译期间，推理功能将被 Mutex 全局锁物理屏蔽，以保障编译时 M1 物理内存的纯净与稳定。",
+                btn_build: "执行本地脱水编译",
+                hdr_builder_out: "编译容器控制台输出 (stdout)",
+                btn_shutdown: "🔥 一键终止控制台及所有常驻子进程",
+                hdr_telemetry: "硬件资源与探针监控",
+                hdr_engine_out: "推理引擎控制台回显 (stdout)"
+            }
+        };
+
+        let currentLang = 'en';
+
+        function toggleLang() {
+            currentLang = currentLang === 'en' ? 'cn' : 'en';
+            applyLang();
+        }
+
+        function applyLang() {
+            const dict = i18n[currentLang];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (dict[key]) {
+                    el.textContent = dict[key];
+                }
+            });
+        }
+
+        // Tab switching logic
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab:not(.lang-btn)').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+        }
+
+        function toggleKeepN() {
+            const pol = document.getElementById("eviction-policy").value;
+            document.getElementById("keep-n-group").style.display = (pol === "anchor") ? "block" : "none";
+        }
+
+        // --- Charting Logic (uPlot) ---
+        let plotData = [[], [], []]; 
+        
+        const opts = {
+            width: document.getElementById("chart-area").clientWidth - 20,
+            height: 230,
+            ms: 1, 
+            axes: [
+                { stroke: "#64748b", font: "10px Menlo" },
+                { stroke: "#38bdf8", font: "10px Menlo" },
+                { stroke: "#f43f5e", font: "10px Menlo", side: 1, grid: {show: false} }
+            ],
+            series: [
+                {},
+                { label: "RSS (MB)", stroke: "#38bdf8", width: 2 },
+                { label: "Faults", stroke: "#f43f5e", width: 2, scale: "y1" }
+            ],
+            scales: { "y": { auto: true }, "y1": { auto: true } }
+        };
+        const uplot = new uPlot(opts, plotData, document.getElementById("chart-area"));
+
+        function appendChartData(ts, rss, faults) {
+            if (plotData[0].length > 60) {
+                plotData[0].shift(); plotData[1].shift(); plotData[2].shift();
+            }
+            plotData[0].push(ts); plotData[1].push(rss); plotData[2].push(faults);
+            uplot.setData(plotData);
+        }
+
+        // --- Core Application Logic ---
+        async function fetchModels() {
+            try {
+                const res = await fetch(`${API_BASE}/models`);
+                const data = await res.json();
+                const select = document.getElementById("model-select");
+                select.innerHTML = "";
+                data.models.forEach(m => { select.add(new Option(m, m)); });
+            } catch (e) {
+                document.getElementById("model-select").innerHTML = `<option value="">${i18n[currentLang].status_offline}</option>`;
+            }
+        }
+
+        async function startEngine() {
+            const model = document.getElementById("model-select").value;
+            if(!model) return alert("Select a model file.");
+            
+            const params = {
+                "ctx_size": parseInt(document.getElementById("ctx-size").value),
+                "threads": parseInt(document.getElementById("threads").value),
+                "cache_type_k": document.getElementById("cache-k").value,
+                "cache_type_v": document.getElementById("cache-v").value,
+                "flash_attn": document.getElementById("flash-attn").checked,
+                "eviction_policy": document.getElementById("eviction-policy").value,
+                "keep_n": parseInt(document.getElementById("keep-n").value)
+            };
+            const enableProbe = document.getElementById("enable-probe").checked;
+
+            try {
+                const res = await fetch(`${API_BASE}/start`, {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({
+                        model_name: model, 
+                        local_cache_root: document.getElementById("cache-root-input").value,
+                        params: params, 
+                        enable_probe: enableProbe
+                    })
+                });
+                const data = await res.json();
+                if(data.status === "success") {
+                    plotData = [[],[],[]]; uplot.setData(plotData);
+                    fetchStatus();
+                } else {
+                    alert(data.detail);
+                }
+            } catch(e) { alert("API Connection Error"); }
+        }
+
+        async function stopEngine() {
+            try { await fetch(`${API_BASE}/stop`, {method: "POST"}); fetchStatus(); } catch (e) {}
+        }
+
+        async function buildEngine() {
+            const repo = document.getElementById("repo-url").value;
+            const branch = document.getElementById("branch").value;
+            const flags = document.getElementById("cmake-flags").value;
+            
+            try {
+                const res = await fetch(`${API_BASE}/maintenance/build`, {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({repo_url: repo, branch: branch, cmake_flags: flags})
+                });
+                const data = await res.json();
+                if(data.status !== "success") alert(data.detail);
+                fetchStatus();
+            } catch(e) { alert("API Connection Error"); }
+        }
+
+        async function shutdownAll() {
+            const isCn = currentLang === 'cn';
+            if(!confirm(isCn ? "警告：这将暴力中断后端的所有编译与推理进程，彻底关闭网页服务通道。面板将在操作后成为死区。确认彻底离线？" : "WARNING: This will forcefully kill all backend processes and API bridge. The dashboard will become unresponsive. Proceed?")) return;
+            
+            try {
+                await fetch(`${API_BASE}/shutdown`, {method: "POST"});
+            } catch(e) {}
+            
+            clearInterval(pollTimer);
+            document.body.innerHTML = `
+                <div style="height:100vh; display:flex; flex-direction:column; justify-content:center; align-items:center; background:#000; color:#f43f5e; font-family:Menlo;">
+                    <h1>SYSTEM TERMINATED</h1>
+                    <p>All bridge processes, telemetry streams, and inferences engines have been completely shut down.</p>
+                    <p>You can safely close this window.</p>
+                </div>
+            `;
+        }
+
+        function updateApiStatus(statusData) {
+            const dot = document.getElementById("api-dot");
+            const text = document.getElementById("api-text");
+            
+            if(statusData.is_building) {
+                dot.className = "dot building";
+                text.textContent = "BUILD (MUTEX LOCKED)";
+                text.style.color = "var(--warning)";
+                
+                document.getElementById("btn-start").style.display = "block";
+                document.getElementById("btn-stop").style.display = "none";
+                document.getElementById("btn-start").disabled = true;
+                document.getElementById("btn-start").style.opacity = "0.3";
+                document.getElementById("btn-build").disabled = true;
+                document.getElementById("btn-build").style.opacity = "0.3";
+            } else if(statusData.is_running) {
+                dot.className = "dot active";
+                text.textContent = `ONLINE (PID: ${statusData.pid})`;
+                text.style.color = "var(--success)";
+                
+                document.getElementById("btn-start").style.display = "none";
+                document.getElementById("btn-stop").style.display = "block";
+                document.getElementById("btn-build").disabled = false;
+                document.getElementById("btn-build").style.opacity = "1";
+            } else {
+                dot.className = "dot";
+                text.textContent = i18n[currentLang].status_offline;
+                text.style.color = "var(--text-muted)";
+                
+                document.getElementById("btn-stop").style.display = "none";
+                document.getElementById("btn-start").style.display = "block";
+                document.getElementById("btn-start").disabled = false;
+                document.getElementById("btn-start").style.opacity = "1";
+                document.getElementById("btn-build").disabled = false;
+                document.getElementById("btn-build").style.opacity = "1";
+            }
+        }
+
+        async function fetchStatus() {
+            const res = await fetch(`${API_BASE}/status`);
+            const statusData = await res.json();
+            updateApiStatus(statusData);
+            return statusData;
+        }
+
+        async function pollStatus() {
+            try {
+                const statusData = await fetchStatus();
+                
+                if(statusData.is_building) {
+                    const resBuild = await fetch(`${API_BASE}/logs/builder`);
+                    const buildData = await resBuild.json();
+                    const logBox = document.getElementById("builder-logs");
+                    if(buildData.logs !== logBox.textContent) {
+                        const isBottom = logBox.scrollHeight - logBox.clientHeight <= logBox.scrollTop + 20;
+                        logBox.textContent = buildData.logs;
+                        if(isBottom) logBox.scrollTop = logBox.scrollHeight;
+                    }
+                }
+
+                if(statusData.is_running) {
+                    const currentCacheRoot = encodeURIComponent(document.getElementById("cache-root-input").value);
+                    const resEng = await fetch(`${API_BASE}/logs/engine?local_cache_root=${currentCacheRoot}`);
+                    const engData = await resEng.json();
+                    const logBox = document.getElementById("engine-logs");
+                    if(engData.logs && logBox.textContent !== engData.logs) {
+                        const isBottom = logBox.scrollHeight - logBox.clientHeight <= logBox.scrollTop + 20;
+                        logBox.textContent = engData.logs;
+                        if(isBottom) logBox.scrollTop = logBox.scrollHeight;
+                    }
+
+                    const resProbe = await fetch(`${API_BASE}/logs/probe?local_cache_root=${currentCacheRoot}`);
+                    const probeData = await resProbe.json();
+                    if(probeData.data && probeData.data.length > 0) {
+                        const latest = probeData.data[probeData.data.length - 1];
+                        if(latest.measurements) {
+                            document.getElementById("val-cpu").innerText = latest.measurements.cpu_active_percent + "%";
+                            document.getElementById("val-rss").innerText = latest.measurements.process_rss_mb;
+                            document.getElementById("val-vms").innerText = Math.round(latest.measurements.process_vms_mb/1024);
+                            
+                            const majFaults = latest.measurements.sys_swap_pageins_delta;
+                            document.getElementById("val-swap").innerText = majFaults;
+                            const cardSwap = document.getElementById("card-swap");
+                            if(majFaults > 50) cardSwap.classList.add("alert"); else cardSwap.classList.remove("alert");
+
+                            const ts = new Date(latest.timestamp_utc).getTime();
+                            appendChartData(ts, latest.measurements.process_rss_mb, majFaults);
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+
+        window.onload = () => {
+             applyLang();
+             fetchModels();
+             pollTimer = setInterval(pollStatus, 1000); // Always polling is fine
+        };
+    </script>
+</body>
+</html>

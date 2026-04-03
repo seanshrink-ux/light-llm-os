@@ -1,0 +1,12 @@
+{
+    "engine": "llama-cli",
+    "model_path": "../models/dummy_model.gguf",
+    "params": {
+        "ctx_size": 2048,
+        "threads": 4,
+        "n_gpu_layers": 99,
+        "batch_size": 512,
+        "flash_attn": true,
+        "mlock": true
+    }
+}
